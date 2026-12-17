@@ -1,8 +1,8 @@
 {
-  "name": "amiral-batti",
-  "version": "1.1.0",
+  "name": "oyun-odasi",
+  "version": "2.0.0",
   "private": true,
-  "description": "İki telefon arasında Amiral Battı",
+  "description": "Arkadaşlarla ya da yapay zekâyla oynanan 14 oyun",
   "main": "server.js",
   "scripts": { "start": "node server.js" },
   "engines": { "node": ">=18" }
