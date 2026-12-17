@@ -1,0 +1,566 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Amiral Battı</title>
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="apple-touch-icon" href="/icon.png">
+<meta name="theme-color" content="#fafcff">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Amiral Battı">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 16 16%27%3E%3Cpath d=%27M3 3l10 10M13 3L3 13%27 stroke=%27%23cf2436%27 stroke-width=%273%27/%3E%3C/svg%3E">
+<style>
+/* Kareli defter + tükenmez kalem. Yerel ağda internet olmayabilir: dış font/kütüphane yok. */
+:root{
+  --paper:#fafcff; --rule:#cfdeef; --sheet:#fff; --ink:#1d3c8f; --ink-soft:#5a6c99;
+  --pencil:#39414f; --red:#cf2436; --wash:#e6eefb; --margin:#f0a9b1;
+  --mono:ui-monospace,"SF Mono",Menlo,Consolas,monospace;
+}
+*{box-sizing:border-box;margin:0}
+[hidden]{display:none!important}
+html{-webkit-text-size-adjust:100%}
+body{
+  min-height:100dvh;color:var(--pencil);background-color:var(--paper);
+  background-image:linear-gradient(var(--rule) 1px,transparent 1px),linear-gradient(90deg,var(--rule) 1px,transparent 1px);
+  background-size:24px 24px;
+  font:16px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+}
+main{max-width:980px;margin:0 auto;padding:calc(20px + env(safe-area-inset-top)) 16px calc(28px + env(safe-area-inset-bottom))}
+h1{font-size:2rem;line-height:1.1;color:var(--ink);letter-spacing:-.02em;font-weight:800}
+h2{font-size:1.05rem;color:var(--ink);font-weight:700}
+button,input,select{font:inherit;color:inherit}
+button{
+  min-height:44px;padding:8px 18px;border:2px solid var(--ink);border-radius:6px;background:var(--sheet);
+  color:var(--ink);font-weight:650;cursor:pointer;touch-action:manipulation
+}
+button.main{background:var(--ink);color:#fff}
+button:disabled{opacity:.45;cursor:default}
+button.quiet{border-color:transparent;background:none;padding:8px 10px;font-weight:600}
+@media(hover:hover){button:not(:disabled):not(.cell):hover{box-shadow:0 0 0 3px var(--wash)}}
+:focus-visible{outline:3px solid var(--red);outline-offset:2px}
+input[type=text],select{width:100%;min-height:44px;padding:8px 12px;border:2px solid var(--ink-soft);border-radius:6px;background:var(--sheet)}
+label{display:block;font-weight:600}
+label input[type=text],label select{margin-top:4px;font-weight:400}
+.check{display:flex;gap:10px;align-items:center;min-height:40px;font-weight:400}
+.check input{width:20px;height:20px;accent-color:var(--ink);flex:none}
+.sheet{background:var(--sheet);border:1px solid var(--rule);border-left:3px solid var(--margin);padding:18px}
+.stack>*+*{margin-top:14px}
+.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.soft{color:var(--ink-soft)}
+
+/* Giriş */
+#home{display:grid;gap:18px;max-width:820px;margin:0 auto}
+@media(min-width:720px){#home{grid-template-columns:1fr 1fr}#home header{grid-column:1/-1}}
+#home header{background:var(--paper);padding:4px 0}
+.join{display:flex;gap:10px}
+#code{font-family:var(--mono);text-transform:uppercase;letter-spacing:.25em;font-size:1.15rem;min-width:0}
+#rooms{list-style:none;padding:0}
+#rooms li{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:10px 0;border-top:1px solid var(--rule)}
+#rooms strong{display:block;overflow-wrap:anywhere}
+#rooms small{color:var(--ink-soft)}
+
+/* Bekleme */
+#wait{max-width:460px;margin:0 auto}
+.bigcode{font:800 3.4rem/1 var(--mono);letter-spacing:.12em;color:var(--ink)}
+.addr{font-family:var(--mono);overflow-wrap:anywhere;user-select:all}
+
+/* Oyun */
+.bar{display:flex;justify-content:space-between;align-items:center;gap:10px;background:var(--paper);margin-bottom:12px}
+.score{font-weight:650;overflow-wrap:anywhere}
+.off{color:var(--red);font-weight:600}
+#status{background:var(--sheet);border:1px solid var(--rule);border-left:3px solid var(--margin);padding:10px 14px;margin-bottom:14px;min-height:74px;display:flex;justify-content:space-between;align-items:center;gap:12px}
+#headline{font-size:1.25rem;font-weight:750;color:var(--ink);line-height:1.25}
+#detail{min-height:1.5em}
+#clock{font:700 1.7rem/1 var(--mono);font-variant-numeric:tabular-nums}
+#clock.low{color:var(--red)}
+#boards{display:grid;gap:20px;justify-content:center;grid-template-columns:minmax(0,440px)}
+#mineWrap.small{width:72%;margin:0 auto}
+@media(min-width:820px){
+  #boards.two{grid-template-columns:minmax(0,500px) minmax(0,360px);align-items:start;justify-content:space-between}
+  #mineWrap.small{width:100%}
+}
+.board{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;display:grid;grid-template-columns:22px 1fr;grid-template-rows:22px 1fr;background:var(--paper)}
+.labels{display:grid;font:600 .75rem/1 var(--mono);color:var(--ink-soft);place-items:center}
+.labels.x{grid-column:2;grid-template-columns:repeat(10,1fr)}
+.labels.y{grid-template-rows:repeat(10,1fr)}
+.labels .on{color:var(--red);font-weight:800}
+.sea{
+  position:relative;aspect-ratio:1;background-color:var(--sheet);border:2px solid var(--ink);
+  background-image:linear-gradient(#a9c0e2 1px,transparent 1px),linear-gradient(90deg,#a9c0e2 1px,transparent 1px);
+  background-size:10% 10%;background-position:-1px -1px
+}
+.cells{position:absolute;inset:0;display:grid;grid-template:repeat(10,1fr)/repeat(10,1fr);z-index:2}
+.cell{position:relative;min-height:0;padding:0;border:0;border-radius:0;background:none;display:block;cursor:default}
+.cell:focus-visible{outline-offset:-3px}
+.aim .cell[data-v="0"]{cursor:crosshair}
+@media(hover:hover){.aim .cell[data-v="0"]:hover{background:#1d3c8f22}}
+.cell.line{background:#1d3c8f12}
+.cell.target{box-shadow:inset 0 0 0 3px var(--red);background:#cf243618}
+.cell[data-v="1"]::after{content:"";position:absolute;inset:36%;border-radius:50%;background:var(--ink-soft)}
+.cell[data-v="2"],.cell[data-v="3"]{
+  background:linear-gradient(45deg,transparent 44%,var(--red) 44% 56%,transparent 56%) center/72% 72% no-repeat,
+             linear-gradient(-45deg,transparent 44%,var(--red) 44% 56%,transparent 56%) center/72% 72% no-repeat}
+.cell[data-v="3"]{background-color:#cf243633}
+.cell.fresh{animation:stamp .28s ease-out}
+@keyframes stamp{from{transform:scale(1.9);opacity:.2}}
+.ship{
+  position:absolute;z-index:1;padding:0;min-height:0;border:0;background:none;display:block
+}
+.ship::before{
+  content:"";position:absolute;inset:9%;border:2px solid var(--ink);border-radius:999px;
+  background:repeating-linear-gradient(135deg,#1d3c8f55 0 2px,#dfe9fa 2px 6px)
+}
+.ship.h::before{inset:12% 3%}.ship.v::before{inset:3% 12%}
+.ship.reveal::before{border-style:dashed;background:none}
+.edit .cells{pointer-events:none}
+.edit .ship{z-index:3;cursor:grab;touch-action:none}
+.ship.drag{cursor:grabbing;z-index:4!important}
+.ship.bad::before{border-color:var(--red);background:#cf243633}
+.ship.nope{animation:nope .25s}
+@keyframes nope{25%{transform:translateX(-5px)}75%{transform:translateX(5px)}}
+.fleet{display:flex;flex-wrap:wrap;gap:4px 12px;padding:8px 0 0 22px;list-style:none;font-size:.875rem;background:var(--paper)}
+.fleet .gone{text-decoration:line-through;text-decoration-thickness:2px;color:var(--red)}
+.actions{display:flex;gap:10px;flex-wrap:wrap;margin:12px 0 0 22px}
+.cap{display:flex;justify-content:space-between;gap:8px;padding-left:22px;background:var(--paper)}
+#toast{position:fixed;left:50%;bottom:calc(20px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:9;background:var(--pencil);color:#fff;padding:10px 16px;border-radius:6px;width:max-content;max-width:calc(100vw - 32px)}
+@media(prefers-reduced-motion:reduce){*{animation:none!important}}
+</style>
+</head>
+<body>
+<main>
+  <section id="home" hidden>
+    <header><h1>Amiral Battı</h1><p class="soft">İki telefon, birer filo. Android ve iPhone birlikte oynar.</p></header>
+    <form id="createForm" class="sheet stack">
+      <label>Adın<input type="text" id="name" maxlength="16" autocomplete="nickname"></label>
+      <h2>Yeni oda</h2>
+      <label>Hamle süresi
+        <select id="turnSec"><option value="60">60 saniye</option><option value="30">30 saniye</option><option value="0">Süresiz</option></select>
+      </label>
+      <div>
+        <label class="check"><input type="checkbox" id="hitAgain"> İsabet ettiren bir daha atar</label>
+        <label class="check"><input type="checkbox" id="allowTouch"> Gemiler birbirine değebilir</label>
+        <label class="check"><input type="checkbox" id="hidden"> Listede gösterme, yalnızca kodla girilsin</label>
+      </div>
+      <button class="main">Oda kur</button>
+    </form>
+    <div class="sheet stack">
+      <h2>Odaya katıl</h2>
+      <form id="joinForm" class="join">
+        <input type="text" id="code" maxlength="4" placeholder="KOD" aria-label="Oda kodu" autocomplete="off" autocapitalize="characters" spellcheck="false">
+        <button class="main">Katıl</button>
+      </form>
+      <h2>Rakip bekleyen odalar</h2>
+      <ul id="rooms"></ul>
+      <p id="noRooms" class="soft">Şu an bekleyen oda yok. İlk odayı sen kurabilirsin.</p>
+    </div>
+  </section>
+
+  <section id="wait" class="sheet stack" hidden>
+    <h2>Rakip bekleniyor</h2>
+    <p class="bigcode" id="waitCode"></p>
+    <p>Rakibin bu adresi açsın, doğrudan odaya girer:</p>
+    <p class="addr" id="waitUrl"></p>
+    <p id="netHint" hidden></p>
+    <p class="soft" id="waitOpts"></p>
+    <div class="row"><button class="main" id="copy">Adresi kopyala</button><button class="quiet leave">Odadan çık</button></div>
+  </section>
+
+  <section id="game" hidden>
+    <div class="bar"><span class="score" id="score"></span><button class="quiet leave">Odadan çık</button></div>
+    <div id="status"><div aria-live="polite"><p id="headline"></p><p id="detail"></p></div><span id="clock" hidden></span></div>
+    <div class="actions" style="margin:0 0 14px" id="overBtns"><button class="main" id="again">Rövanş</button></div>
+    <div id="boards">
+      <div id="oppWrap">
+        <div class="cap"><h2>Rakip sular</h2></div>
+        <div class="board" id="oppBoard"></div>
+        <ul class="fleet" id="oppFleet"></ul>
+        <div class="actions"><button class="main" id="fire" disabled>Kare seç</button></div>
+      </div>
+      <div id="mineWrap">
+        <div class="cap"><h2>Senin filon</h2></div>
+        <div class="board" id="myBoard"></div>
+        <ul class="fleet" id="myFleet"></ul>
+        <div class="actions" id="placeBtns">
+          <button class="main" id="ready">Hazırım</button><button id="shuffle">Karıştır</button>
+        </div>
+      </div>
+    </div>
+  </section>
+</main>
+<div id="toast" role="alert" hidden></div>
+
+<script>
+'use strict';
+const $ = (id) => document.getElementById(id);
+const N = 10;
+const label = (c) => 'ABCDEFGHIJ'[Math.floor(c / N)] + (c % N + 1);
+// Fare varsa tek tık ateş eder; dokunmatikte kareler küçük olduğundan önce nişan, sonra onay.
+const coarse = matchMedia('(pointer: coarse)').matches;
+
+// Tarayıcı depolaması gizli sekmede hata atabilir
+const store = {
+  get(a, k) { try { return a().getItem(k); } catch { return null; } },
+  set(a, k, v) { try { a().setItem(k, v); } catch {} },
+};
+// Telefonda uygulama kapanıp açılınca koltuk kaybolmasın; masaüstünde iki sekme iki oyuncu olabilsin
+const loc = () => localStorage, ses = () => (coarse ? localStorage : sessionStorage);
+
+let token = null, FLEET = [], lan = null, port = '', es = null;
+let room = null, phaseKey = '', draft = null, target = null, deadline = null, shown = {};
+
+/* ---------- Sunucu bağlantısı ---------- */
+async function post(body) {
+  const r = await fetch('/api', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ token, ...body }) });
+  const j = await r.json();
+  if (r.status === 401) { connect(); throw new Error(j.error); }
+  if (!r.ok) throw new Error(j.error);
+  return j;
+}
+const send = (type, extra) => post({ type, ...extra }).then(() => true, (e) => {
+  toast(e instanceof TypeError ? 'Sunucuya ulaşılamıyor. Ağ bağlantını kontrol et.' : e.message); return false;
+});
+
+let connId = 0;
+async function connect() {
+  const id = ++connId;          // üst üste çağrılırsa yalnızca sonuncusu geçerli
+  if (es) es.close();
+  try {
+    const h = await post({ type: 'hello', token: token || store.get(ses, 'ab-token') });
+    if (id !== connId) return;
+    token = h.token; FLEET = h.fleet; lan = h.lan; port = h.port;
+    store.set(ses, 'ab-token', token);
+  } catch { toast('Sunucuya ulaşılamıyor, yeniden deneniyor.'); return setTimeout(() => id === connId && connect(), 2000); }
+  es = new EventSource('/events?t=' + encodeURIComponent(token));
+  es.onmessage = (e) => render(JSON.parse(e.data));
+  es.addEventListener('replaced', () => { es.close(); toast('Oyun başka bir sekmede açıldı. Buradan devam etmek için sayfayı yenile.', true); });
+  // Kısa kopmada EventSource kendisi yeniden bağlanır; CLOSED ise oturum düşmüştür.
+  es.onerror = () => { if (id === connId && es.readyState === 2) setTimeout(() => id === connId && connect(), 1500); };
+}
+// Telefon arka plandaki sayfayı dondurur ve akış sessizce ölebilir: öne gelince yeniden bağlan
+let hiddenAt = 0;
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) hiddenAt = Date.now();
+  else { if (hiddenAt && Date.now() - hiddenAt > 2000) connect(); keepAwake(); }
+});
+// Maç sırasında ekran kararmasın (yalnızca HTTPS'te desteklenir)
+let wake = null;
+async function keepAwake() {
+  const want = room && (room.phase === 'battle' || room.phase === 'placing');
+  try {
+    if (want && !document.hidden && navigator.wakeLock && (!wake || wake.released)) { wake = { released: false }; wake = await navigator.wakeLock.request('screen'); }
+    else if (!want && wake && wake.release) { wake.release(); wake = null; }
+  } catch { wake = null; }
+}
+
+let toastT;
+function toast(msg, keep) {
+  $('toast').textContent = msg; $('toast').hidden = false; clearTimeout(toastT);
+  if (!keep) toastT = setTimeout(() => { $('toast').hidden = true; }, 3500);
+}
+
+/* ---------- Tahta bileşeni ---------- */
+function makeBoard(root, name) {
+  const labels = (cls, f) => {
+    const d = document.createElement('div'); d.className = 'labels ' + cls; d.setAttribute('aria-hidden', 'true');
+    for (let i = 0; i < N; i++) { const s = document.createElement('span'); s.textContent = f(i); d.append(s); }
+    return d;
+  };
+  const xs = labels('x', (i) => i + 1), ys = labels('y', (i) => 'ABCDEFGHIJ'[i]);
+  const sea = document.createElement('div'); sea.className = 'sea';
+  const grid = document.createElement('div'); grid.className = 'cells';
+  const cells = Array.from({ length: N * N }, (_, c) => {
+    const b = document.createElement('button'); b.type = 'button'; b.className = 'cell'; b.dataset.v = 0; b.tabIndex = c ? -1 : 0;
+    grid.append(b); return b;
+  });
+  grid.addEventListener('keydown', (e) => {
+    const d = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -N, ArrowDown: N }[e.key];
+    const c = cells.indexOf(document.activeElement);
+    if (!d || c < 0) return;
+    e.preventDefault();
+    const t = c + d;
+    if (t < 0 || t >= N * N || (Math.abs(d) === 1 && Math.floor(t / N) !== Math.floor(c / N))) return;
+    cells[c].tabIndex = -1; cells[t].tabIndex = 0; cells[t].focus();
+  });
+  sea.append(grid); root.append(xs, ys, sea);
+  const words = ['boş', 'karavana', 'isabet', 'batık'];
+  return {
+    sea, cells,
+    setCells(v, fresh) {
+      cells.forEach((b, c) => {
+        b.dataset.v = v[c]; b.classList.toggle('fresh', c === fresh);
+        b.setAttribute('aria-label', `${name} ${label(c)}, ${words[v[c]]}`);
+      });
+    },
+    mark(c) {
+      cells.forEach((b, i) => {
+        b.classList.toggle('target', i === c);
+        b.classList.toggle('line', c !== null && i !== c && (i % N === c % N || Math.floor(i / N) === Math.floor(c / N)));
+      });
+      [...xs.children].forEach((s, i) => s.classList.toggle('on', c !== null && i === c % N));
+      [...ys.children].forEach((s, i) => s.classList.toggle('on', c !== null && i === Math.floor(c / N)));
+    },
+    setShips(fleet, cls = '') {
+      sea.querySelectorAll('.ship').forEach((s) => s.remove());
+      (fleet || []).forEach((sh, i) => {
+        const el = document.createElement('div'); el.className = 'ship ' + cls; el.dataset.i = i; pose(el, sh, i); sea.append(el);
+      });
+    },
+  };
+}
+function pose(el, sh, i) {
+  const L = FLEET[i].len * 10;
+  el.classList.toggle('v', sh.v); el.classList.toggle('h', !sh.v);
+  Object.assign(el.style, { left: sh.x * 10 + '%', top: sh.y * 10 + '%', width: (sh.v ? 10 : L) + '%', height: (sh.v ? L : 10) + '%' });
+}
+const opp = makeBoard($('oppBoard'), 'Rakip'), mine = makeBoard($('myBoard'), 'Filon');
+
+/* ---------- Yerleştirme ---------- */
+const rect = (s, i) => ({ x0: s.x, y0: s.y, x1: s.x + (s.v ? 0 : FLEET[i].len - 1), y1: s.y + (s.v ? FLEET[i].len - 1 : 0) });
+// Dikdörtgen çakışma testi; temas yasaksa gemi 1 kare şişirilir. Sunucu ayrıca doğrular.
+function fits(list, i, s) {
+  const a = rect(s, i), g = room.opts.allowTouch ? 0 : 1;
+  if (a.x0 < 0 || a.y0 < 0 || a.x1 >= N || a.y1 >= N) return false;
+  return list.every((o, j) => {
+    if (j === i || !o) return true;
+    const b = rect(o, j);
+    return a.x0 - g > b.x1 || a.x1 + g < b.x0 || a.y0 - g > b.y1 || a.y1 + g < b.y0;
+  });
+}
+function randomFleet() {
+  for (;;) { // nadiren sıkışır; sıkışırsa baştan
+    const list = [];
+    for (let i = 0; i < FLEET.length; i++) for (let k = 0; k < 200; k++) {
+      const s = { x: Math.random() * N | 0, y: Math.random() * N | 0, v: Math.random() < .5 };
+      if (fits(list, i, s)) { list[i] = s; break; }
+    }
+    if (FLEET.every((_, i) => list[i])) return list;
+  }
+}
+const nope = (el) => { el.classList.remove('nope'); void el.offsetWidth; el.classList.add('nope'); };
+function rotate(el, i) {
+  const s = draft[i], len = FLEET[i].len;
+  // Olduğu yerde sığmazsa eksen boyunca kaydırarak en yakın uygun yeri ara
+  for (let k = 0; k < len * 2; k++) {
+    const d = (k % 2 ? -1 : 1) * Math.ceil(k / 2);
+    const t = s.v ? { x: s.x + d, y: s.y, v: false } : { x: s.x, y: s.y + d, v: true };
+    if (fits(draft, i, t)) { draft[i] = t; return pose(el, t, i); }
+  }
+  nope(el); toast('Burada dönecek yer yok, önce gemiyi taşı.');
+}
+function editShips() {
+  mine.setShips(draft);
+  mine.sea.querySelectorAll('.ship').forEach((el) => {
+    const i = +el.dataset.i;
+    el.tabIndex = 0; el.setAttribute('role', 'button');
+    el.setAttribute('aria-label', `${FLEET[i].name}, ok tuşlarıyla taşı, R ile döndür`);
+    el.addEventListener('keydown', (e) => {
+      const d = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key];
+      if (d) {
+        e.preventDefault();
+        const t = { ...draft[i], x: draft[i].x + d[0], y: draft[i].y + d[1] };
+        if (fits(draft, i, t)) { draft[i] = t; pose(el, t, i); } else nope(el);
+      } else if (['r', 'R', 'Enter', ' '].includes(e.key)) { e.preventDefault(); rotate(el, i); }
+    });
+    el.addEventListener('pointerdown', (e) => {
+      if (e.button) return;
+      el.setPointerCapture(e.pointerId);
+      const size = mine.sea.clientWidth / N, from = { ...draft[i] }, px = e.clientX, py = e.clientY;
+      const maxX = N - (from.v ? 1 : FLEET[i].len), maxY = N - (from.v ? FLEET[i].len : 1);
+      let moved = false, cur = from;
+      const move = (ev) => {
+        const dx = ev.clientX - px, dy = ev.clientY - py;
+        if (!moved && Math.hypot(dx, dy) < 8) return; // 8 px altı: sürükleme değil dokunma
+        moved = true; el.classList.add('drag');
+        const cl = (a, m) => Math.min(m, Math.max(0, a));
+        cur = { ...from, x: cl(from.x + Math.round(dx / size), maxX), y: cl(from.y + Math.round(dy / size), maxY) };
+        pose(el, cur, i); el.classList.toggle('bad', !fits(draft, i, cur));
+      };
+      const end = (ev) => {
+        el.removeEventListener('pointermove', move); el.removeEventListener('pointerup', end); el.removeEventListener('pointercancel', end);
+        el.classList.remove('drag', 'bad');
+        if (!draft) return;
+        if (!moved) { if (ev.type === 'pointerup') rotate(el, i); return; }
+        if (ev.type === 'pointerup' && fits(draft, i, cur)) draft[i] = cur; else { pose(el, from, i); nope(el); }
+      };
+      el.addEventListener('pointermove', move); el.addEventListener('pointerup', end); el.addEventListener('pointercancel', end);
+    });
+  });
+}
+
+/* ---------- Ateş ---------- */
+const canFire = (c) => room && room.phase === 'battle' && room.myTurn && room.opp.board[c] === 0;
+function aim(c) {
+  target = c; opp.mark(c);
+  $('fire').disabled = c === null;
+  $('fire').textContent = c === null ? 'Kare seç' : `${label(c)} karesine ateş et`;
+}
+let firing = false;
+async function fire(c) {
+  if (firing || !canFire(c)) return;
+  firing = true; aim(null);
+  await send('fire', { cell: c }); firing = false;
+}
+opp.cells.forEach((b, c) => b.addEventListener('click', () => {
+  if (!canFire(c)) return;
+  if (!coarse || target === c) fire(c); else aim(c);
+}));
+$('fire').onclick = () => { if (target !== null) fire(target); };
+
+/* ---------- Çizim ---------- */
+const optText = (o) => [o.turnSec ? `${o.turnSec} sn hamle süresi` : 'Süresiz', o.hitAgain ? 'isabette tekrar atış' : 'her hamlede tek atış',
+  o.allowTouch ? 'gemiler değebilir' : 'gemiler değemez'].join(', ');
+
+function fleetList(ul, sunk) {
+  ul.replaceChildren(...FLEET.map((f, i) => {
+    const li = document.createElement('li'); li.textContent = `${f.name} (${f.len})`; li.className = sunk[i] ? 'gone' : ''; return li;
+  }));
+}
+
+function render(st) {
+  room = st.room || null; keepAwake();
+  $('home').hidden = !!room;
+  $('wait').hidden = !(room && room.phase === 'waiting');
+  $('game').hidden = !(room && room.phase !== 'waiting');
+  if (!room) { phaseKey = ''; draft = null; deadline = null; document.title = 'Amiral Battı'; return renderHome(st.rooms); }
+  if (room.notice) toast(room.notice);
+  if (room.phase === 'waiting') return renderWait();
+  renderGame();
+}
+
+function renderHome(list) {
+  $('noRooms').hidden = list.length > 0;
+  $('rooms').replaceChildren(...list.map((r) => {
+    const li = document.createElement('li'), d = document.createElement('div'), s = document.createElement('strong'), m = document.createElement('small'), b = document.createElement('button');
+    s.textContent = r.host; m.textContent = optText(r.opts); b.textContent = 'Katıl'; b.setAttribute('aria-label', `${r.host} odasına katıl`);
+    b.onclick = () => join(r.code); d.append(s, m); li.append(d, b); return li;
+  }));
+}
+
+function shareUrl() {
+  // Odayı localhost'tan kuran kişinin adresi başkasında çalışmaz; ağ adresini ver
+  const local = /^(localhost|127\.|\[::1\])/.test(location.hostname);
+  return `${local && lan ? `http://${lan}:${port}` : location.origin}/?oda=${room.code}`;
+}
+function renderWait() {
+  phaseKey = ''; draft = null; deadline = null;
+  $('waitCode').textContent = room.code; $('waitUrl').textContent = shareUrl(); $('waitOpts').textContent = optText(room.opts) + '.';
+  const noIp = /^(localhost|127\.)/.test(location.hostname) && !lan;
+  $('netHint').hidden = location.protocol === 'https:';
+  $('netHint').textContent = noIp
+    ? `Bu cihazın IP adresi okunamadı. Adresteki "localhost" yerine IP adresini yaz. Rakip bu telefonun internet paylaşımına bağlıysa iPhone'da Ayarlar, Wi-Fi, (i), Yönlendirici satırında görür.`
+    : 'İki cihaz da aynı Wi-Fi ağında olmalı.';
+}
+
+function say(h, d) { $('headline').textContent = h; $('detail').textContent = d || ''; }
+
+function lastText(l) {
+  if (!l) return '';
+  if (l.kind === 'timeout') return l.mine ? 'Süren doldu, sıra rakibe geçti.' : 'Rakibin süresi doldu.';
+  const who = l.mine ? 'Sen' : 'Rakip';
+  return `${who} ${label(l.cell)}: ` + (l.kind === 'miss' ? 'karavana.' : l.kind === 'hit' ? 'isabet!' : `${l.ship} battı!`);
+}
+
+function renderGame() {
+  const { me, opp: o, phase, last } = room;
+  const place = phase === 'placing', battle = phase === 'battle', over = phase === 'over';
+  $('score').replaceChildren(`${me.name} ${me.wins} : ${o.wins} ${o.name}`);
+  if (o.here && !o.online) { const s = document.createElement('span'); s.className = 'off'; s.textContent = ' (bağlantısı koptu)'; $('score').append(s); }
+  $('oppWrap').hidden = place; $('boards').classList.toggle('two', !place); $('mineWrap').classList.toggle('small', !place);
+  $('placeBtns').hidden = !place; $('overBtns').hidden = !over; $('fire').parentElement.hidden = !battle || !coarse;
+  deadline = room.remainMs === null ? null : performance.now() + room.remainMs;
+
+  if (place) {
+    const editing = !me.ready;
+    if (!draft) draft = me.fleet || randomFleet();
+    const key = 'p' + editing + room.code + room.opts.allowTouch;
+    if (phaseKey !== key) { // rakip hazır olunca süren sürükleme bozulmasın
+      phaseKey = key; mine.setCells(new Array(100).fill(0));
+      if (editing) editShips(); else mine.setShips(draft);
+    }
+    mine.sea.classList.toggle('edit', editing);
+    $('ready').textContent = editing ? 'Hazırım' : 'Yerleşimi değiştir'; $('ready').classList.toggle('main', editing);
+    $('shuffle').hidden = !editing;
+    say(editing ? 'Filonu yerleştir' : 'Rakibin yerleştirmesi bekleniyor',
+      editing ? (o.ready ? `${o.name} hazır, seni bekliyor.` : 'Taşımak için sürükle, döndürmek için dokun.') : '');
+    fleetList($('myFleet'), me.sunk);
+    document.title = 'Amiral Battı'; return;
+  }
+
+  mine.sea.classList.remove('edit'); draft = null;
+  const key = phase + room.code;
+  if (phaseKey !== key) { phaseKey = key; aim(null); mine.setShips(me.fleet); opp.setShips(over ? o.fleet : null, 'reveal'); }
+  // Damga animasyonu yalnızca yeni atışta
+  const sig = last ? `${last.mine}${last.cell}` : '', isNew = sig !== shown.sig; shown.sig = sig;
+  opp.setCells(o.board, isNew && last && last.mine ? last.cell : null);
+  mine.setCells(me.board, isNew && last && !last.mine ? last.cell : null);
+  if (isNew && last && !last.mine && last.kind !== 'miss' && navigator.vibrate) navigator.vibrate(last.kind === 'sunk' ? [80, 60, 160] : 60);
+  opp.sea.classList.toggle('aim', battle && room.myTurn);
+  if (!room.myTurn || (target !== null && o.board[target])) aim(null);
+  fleetList($('oppFleet'), o.sunk); fleetList($('myFleet'), me.sunk);
+
+  if (battle) {
+    say(room.myTurn ? 'Sıra sende' : `Sıra rakipte: ${o.name}`, lastText(last));
+    document.title = room.myTurn ? '● Sıra sende - Amiral Battı' : 'Amiral Battı';
+  } else {
+    const why = { filo: room.won ? 'Rakip filonun tamamı battı.' : 'Filonun tamamı battı.', 'süre': room.won ? 'Rakip üç kez süreyi kaçırdı.' : 'Üç kez süreyi kaçırdın.',
+      'ayrıldı': 'Rakip odadan ayrıldı.', koptu: 'Rakibin bağlantısı geri gelmedi.' }[room.reason];
+    const acc = me.fired ? ` ${me.fired} atışta ${me.hits} isabet (%${Math.round(100 * me.hits / me.fired)}).` : '';
+    say(room.won ? 'Kazandın' : 'Kaybettin', why + acc);
+    $('again').textContent = !o.here ? 'Yeni rakip bekle' : me.again ? 'Rakip bekleniyor' : o.again ? 'Rövanşı kabul et' : 'Rövanş';
+    $('again').disabled = o.here && me.again;
+    document.title = 'Amiral Battı';
+  }
+}
+
+setInterval(() => {
+  const c = $('clock'); c.hidden = deadline === null;
+  if (deadline === null) return;
+  const s = Math.ceil(Math.max(0, deadline - performance.now()) / 1000);
+  c.textContent = s; c.classList.toggle('low', s <= 10);
+}, 200);
+
+/* ---------- Düğmeler ---------- */
+const getName = () => {
+  const n = $('name').value.trim();
+  if (!n) { toast('Önce adını yaz.'); $('name').focus(); return null; }
+  store.set(loc, 'ab-name', n); return n;
+};
+const join = (code) => { const name = getName(); if (name) return send('join', { name, code }); };
+$('createForm').onsubmit = (e) => {
+  e.preventDefault(); const name = getName(); if (!name) return;
+  send('create', { name, opts: { turnSec: +$('turnSec').value, hitAgain: $('hitAgain').checked, allowTouch: $('allowTouch').checked, hidden: $('hidden').checked } });
+};
+$('joinForm').onsubmit = (e) => { e.preventDefault(); if ($('code').value.trim()) join($('code').value); else $('code').focus(); };
+$('ready').onclick = () => (room.me.ready ? send('unplace') : send('place', { fleet: draft }));
+$('shuffle').onclick = () => { draft = randomFleet(); editShips(); };
+$('again').onclick = () => send('again');
+document.querySelectorAll('.leave').forEach((b) => b.onclick = () => {
+  if (room.phase === 'battle' && !confirm('Maç sürüyor. Çıkarsan yenilmiş sayılırsın. Çıkılsın mı?')) return;
+  send('leave');
+});
+if (navigator.share) $('copy').textContent = 'Rakibini davet et';
+$('copy').onclick = async () => {
+  const t = $('waitUrl').textContent;
+  if (navigator.share) { // telefonun kendi paylaşım menüsü (WhatsApp, AirDrop...)
+    try { return await navigator.share({ title: 'Amiral Battı', text: `Amiral Battı oynayalım. Oda kodu: ${room.code}`, url: t }); }
+    catch (e) { if (e.name === 'AbortError') return; }
+  }
+  // navigator.clipboard yalnızca HTTPS/localhost'ta var; http://192.168.x.x için eski yöntem
+  let ok = false;
+  try { await navigator.clipboard.writeText(t); ok = true; } catch {
+    const a = document.createElement('textarea'); a.value = t; a.style.cssText = 'position:fixed;opacity:0'; document.body.append(a); a.select();
+    try { ok = document.execCommand('copy'); } catch {} a.remove();
+  }
+  toast(ok ? 'Adres kopyalandı.' : 'Kopyalanamadı, adresi elle seç.');
+};
+
+$('hidden').checked = location.protocol === 'https:'; // internette odalar varsayılan olarak gizli
+$('name').value = store.get(loc, 'ab-name') || '';
+const invite = new URLSearchParams(location.search).get('oda');
+if (invite) { $('code').value = invite.slice(0, 4).toUpperCase(); history.replaceState(null, '', '/'); }
+connect().then(() => { if (invite) { if ($('name').value) join($('code').value); else { toast('Adını yazıp Katıl\'a bas.'); $('name').focus(); } } });
+</script>
+</body>
+</html>
