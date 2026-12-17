@@ -31,6 +31,7 @@ const FLEET = [                     // klasik filo: toplam 17 kare
 // Telefon ekranı kapanınca akış kopar; oyuncuya dönmesi için tanınan süre.
 const GRACE_MS = Number(process.env.GRACE_MS) || 90_000;
 const HEARTBEAT_MS = 15_000;        // ara cihazlar boş bağlantıyı kapatmasın diye
+const ANIM_MS = 2500;              // mermi + patlama + tahta dönüşü süresi oyuncunun süresinden yenmesin
 const MAX_MISSED_TURNS = 3;         // arka arkaya süresi dolan sıra -> hükmen yenilgi
 const TURN_CHOICES = [0, 30, 60];   // saniye, 0 = süresiz
 const MAX_BODY = 4096;              // bayt
@@ -119,12 +120,13 @@ function newCode() {
 }
 
 const cleanName = (n) => String(n ?? '').replace(/[\p{C}]/gu, '').trim().slice(0, 16);
-const newPlayer = (s) => ({ s, fleet: null, shots: new Array(N * N).fill(false), wins: 0, again: false, missed: 0, fired: 0, hits: 0 });
+// side: 0 mavi, 1 kırmızı
+const newPlayer = (s, side) => ({ s, side, fleet: null, shots: new Array(N * N).fill(false), wins: 0, again: false, missed: 0, fired: 0, hits: 0 });
 const otherOf = (room, p) => room.players.find((q) => q !== p) || null;
 
 function resetRound(room, phase) {
   room.phase = phase;
-  room.turn = null; room.deadline = 0; room.winner = null; room.reason = null; room.last = null;
+  room.turn = null; room.deadline = 0; room.winner = null; room.reason = null; room.last = null; room.shotNo = 0;
   for (const p of room.players) {
     Object.assign(p, { fleet: null, shots: new Array(N * N).fill(false), again: false, missed: 0, fired: 0, hits: 0 });
   }
@@ -132,7 +134,7 @@ function resetRound(room, phase) {
 
 function setTurn(room, p) {
   room.turn = p;
-  room.deadline = room.opts.turnSec ? Date.now() + room.opts.turnSec * 1000 : 0;
+  room.deadline = room.opts.turnSec ? Date.now() + room.opts.turnSec * 1000 + ANIM_MS : 0;
 }
 
 function finish(room, winner, reason) {
@@ -168,7 +170,7 @@ const roomList = () => [...rooms.values()]
   .filter((r) => r.phase === 'waiting' && !r.opts.hidden)
   .map((r) => ({ code: r.code, host: r.players[0].s.name, opts: r.opts }));
 
-// KRİTİK: rakibin filosu maç bitene kadar bu nesneye asla yazılmaz.
+// KRİTİK: rakibin YÜZEN gemilerinin konumu maç bitene kadar bu nesneye asla yazılmaz.
 // Yazılsaydı tarayıcının geliştirici konsolundan görülebilirdi.
 function viewFor(s) {
   const room = s.room;
@@ -179,17 +181,20 @@ function viewFor(s) {
   const oppShots = opp ? opp.shots : room.goneShots;
   const over = room.phase === 'over';
   const bare = (f) => f && f.map(({ x, y, v }) => ({ x, y, v }));
+  // Batan gemi artık sır değil: enkazı çizilebilsin diye konumu gönderilir, kalanlar null kalır
+  const wrecks = (f, shots) => (f ? f.map((sh) => (over || isSunk(sh, shots) ? { x: sh.x, y: sh.y, v: sh.v } : null)) : null);
   const sunk = (f, shots) => FLEET.map((_, i) => !!(f && shots && isSunk(f[i], shots)));
   return {
     room: {
       code: room.code, phase: room.phase, opts: room.opts, notice: room.notice || null,
-      me: { name: s.name, ready: !!me.fleet, fleet: bare(me.fleet), board: boardView(me.fleet, me.shots),
+      me: { name: s.name, side: me.side, ready: !!me.fleet, fleet: bare(me.fleet), board: boardView(me.fleet, me.shots),
             sunk: sunk(me.fleet, me.shots), wins: me.wins, again: me.again, fired: me.fired, hits: me.hits },
       opp: (opp || (over && room.goneName)) ? {
         name: opp ? opp.s.name : room.goneName, here: !!opp, online: !!(opp && opp.s.res),
         ready: !!(opp && opp.fleet), board: boardView(oppFleet, oppShots || []), sunk: sunk(oppFleet, oppShots),
-        fleet: over ? bare(oppFleet) : null, wins: opp ? opp.wins : 0, again: !!(opp && opp.again),
+        fleet: wrecks(oppFleet, oppShots), side: 1 - me.side, wins: opp ? opp.wins : 0, again: !!(opp && opp.again),
       } : null,
+      shotNo: room.shotNo,
       myTurn: room.turn === me,
       // Mutlak saat değil KALAN süre: cihazların saatleri birbirini tutmayabilir.
       remainMs: room.deadline ? Math.max(0, room.deadline - Date.now()) : null,
@@ -217,7 +222,7 @@ const actions = {
     s.name = cleanName(m.name); need(s.name, 'Önce adını yaz.');
     const o = m.opts || {};
     const room = {
-      code: newCode(), phase: 'waiting', players: [newPlayer(s)],
+      code: newCode(), phase: 'waiting', players: [newPlayer(s, 0)],
       opts: {
         hitAgain: o.hitAgain === true, allowTouch: o.allowTouch === true, hidden: o.hidden === true,
         turnSec: TURN_CHOICES.includes(o.turnSec) ? o.turnSec : 60,
@@ -233,7 +238,7 @@ const actions = {
     const room = rooms.get(String(m.code ?? '').trim().toUpperCase());
     need(room, 'Bu kodla bir oda yok. Kodu kontrol et.');
     need(room.phase === 'waiting' && room.players.length === 1, 'Bu oda dolu.');
-    room.players.push(newPlayer(s)); s.room = room;
+    room.players.push(newPlayer(s, 1 - room.players[0].side)); s.room = room;
     room.goneFleet = room.goneShots = room.goneName = room.loser = null;
     resetRound(room, 'placing');
     pushRoom(room); pushLobby();
@@ -262,6 +267,7 @@ const actions = {
     const hit = idx !== -1;
     if (hit) me.hits++;
     const sank = hit && isSunk(opp.fleet[idx], opp.shots);
+    room.shotNo++;
     room.last = { by: me, cell: c, kind: sank ? 'sunk' : hit ? 'hit' : 'miss', ship: sank ? FLEET[idx].name : null };
     if (opp.fleet.every((sh) => isSunk(sh, opp.shots))) finish(room, me, 'filo');
     else setTurn(room, hit && room.opts.hitAgain ? me : opp);
@@ -284,6 +290,7 @@ function tick() {
   for (const room of rooms.values()) {
     if (room.phase !== 'battle' || !room.deadline || now < room.deadline) continue;
     const late = room.turn, opp = otherOf(room, late);
+    room.shotNo++;
     room.last = { by: late, cell: null, kind: 'timeout', ship: null };
     if (++late.missed >= MAX_MISSED_TURNS) finish(room, opp, 'süre');
     else setTurn(room, opp);
@@ -355,7 +362,7 @@ function handleEvents(req, res, url) {
 // Telefonda "Ana ekrana ekle" denince uygulama gibi tam ekran açılması için
 const MANIFEST = {
   name: 'Amiral Battı', short_name: 'Amiral Battı', lang: 'tr', start_url: '/', display: 'standalone',
-  background_color: '#fafcff', theme_color: '#fafcff',
+  background_color: '#0b3f86', theme_color: '#0b3f86',
   icons: [{ src: '/icon.png', sizes: '512x512', type: 'image/png' }],
 };
 
