@@ -34,7 +34,7 @@ function newSession() {
   const s = { token: crypto.randomBytes(18).toString('base64url'), name: '', room: null, res: null, grace: null };
   sessions.set(s.token, s); startGrace(s); return s;
 }
-function startGrace(s) { clearTimeout(s.grace); s.grace = setTimeout(() => { if (s.res) return; leave(s, 'koptu'); sessions.delete(s.token); }, GRACE_MS); }
+function startGrace(s) { clearTimeout(s.grace); s.grace = setTimeout(() => { if (s.res) return; try { leave(s, 'koptu'); } catch (e) { console.error('ayrılma hatası', e && e.stack); } sessions.delete(s.token); }, GRACE_MS); }
 function newCode() { for (;;) { const c = range(4).map(() => CODE_CHARS[rnd(CODE_CHARS.length)]).join(''); if (!rooms.has(c)) return c; } }
 
 /* ---------- Oda ---------- */
@@ -68,13 +68,18 @@ function botPlay(room, seat) {
 }
 function tick() {
   const now = Date.now();
-  for (const room of rooms.values()) {
+  for (const room of rooms.values()) try {
     if (room.phase !== 'game') continue; const G = room.G, E = MOTOR[room.game];
     if (room.stepAt) { if (now >= room.stepAt) { G.pause = 0; E.step(G); sched(room); pushRoom(room); } continue; }
     const T = E.turn(G), b = now >= room.botAt ? T.find((i) => room.seats[i].bot || room.seats[i].away) : undefined;
     if (b !== undefined) { botPlay(room, b); continue; }
     if (room.deadline && now >= room.deadline) for (const i of T) { const k = room.seats[i]; if (k.bot || k.away || room.phase !== 'game') continue; if (++k.missed >= AWAY_AFTER) k.away = true; botPlay(room, i); }
-  }
+  } catch (e) { odaHata(room, e); }
+}
+// Bir odadaki hata bütün sunucuyu düşürmesin: o oyunu kapat, diğerleri sürsün
+function odaHata(room, e) {
+  console.error('oda hatası', room.code, room.game, e && e.stack);
+  try { if (room.G) { room.G.over = { win: [], text: 'Beklenmeyen bir hata oldu, oyun durduruldu.' }; room.G.pause = 0; room.stepAt = 0; } room.phase = 'over'; room.sonuc = room.G ? room.G.over : null; pushRoom(room); } catch { rooms.delete(room.code); }
 }
 function leave(s, why) {
   const room = s.room; if (!room) return; s.room = null; room.people = room.people.filter((p) => p.s !== s);
@@ -99,7 +104,7 @@ function viewFor(s) {
     ...(oyun ? { seat, seats: r.seats.map((k) => ({ name: k.name, bot: k.bot, away: k.away, gitti: !k.bot && !k.s, online: k.bot || !!(k.s && k.s.res) })), turn: r.G.over || r.G.pause ? [] : E.turn(r.G), remainMs: r.deadline ? Math.max(0, r.deadline - Date.now()) : null, sum: r.G.sum || null, sonuc: r.sonuc, anim: r.a, g: E.view(r.G, seat) } : {}),
   } };
 }
-function push(s) { if (s.res) s.res.write(`data: ${JSON.stringify(viewFor(s))}\n\n`); }
+function push(s) { if (!s.res) return; try { s.res.write(`data: ${JSON.stringify(viewFor(s))}\n\n`); } catch (e) { console.error('gönderim hatası', s.room && s.room.game, e && e.message); } }
 function pushRoom(room) { for (const p of room.people) push(p.s); room.notice = null; }
 function pushLobby() { for (const s of sessions.values()) if (!s.room) push(s); }
 
@@ -173,12 +178,16 @@ function handleFile(req, res, f) {
 }
 const server = http.createServer((req, res) => {
   const url = new URL(req.url, 'http://x');
+  if (url.pathname === '/saglik') { res.writeHead(200, { 'Content-Type': 'text/plain' }); return res.end('ok ' + rooms.size + ' oda'); }
   if (req.method === 'POST' && url.pathname === '/api') return handleApi(req, res);
   if (req.method === 'GET' && url.pathname === '/events') return handleEvents(req, res, url);
   if (req.method === 'GET' && url.pathname === '/manifest.webmanifest') { res.writeHead(200, { 'Content-Type': 'application/manifest+json; charset=utf-8' }); return res.end(JSON.stringify(MANIFEST)); }
   if ((req.method === 'GET' || req.method === 'HEAD') && Object.hasOwn(DOSYA, url.pathname)) return handleFile(req, res, DOSYA[url.pathname]);
   res.writeHead(404); res.end();
 });
+// Son güvenlik ağı: yakalanmayan hata süreci kapatmasın, kayda düşsün
+process.on('uncaughtException', (e) => console.error('yakalanmayan hata', e && e.stack));
+process.on('unhandledRejection', (e) => console.error('yakalanmayan söz', e));
 if (require.main === module) {
   setInterval(tick, 100); setInterval(() => { for (const s of sessions.values()) if (s.res) s.res.write(': hb\n\n'); }, HEARTBEAT_MS);
   server.on('error', (e) => { console.error(e.code === 'EADDRINUSE' ? `Port ${PORT} kullanımda. Başka port dene: PORT=8080 node server.js` : e); process.exit(1); });
