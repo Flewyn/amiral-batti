@@ -178,7 +178,7 @@ function handleFile(req, res, f) {
 }
 const server = http.createServer((req, res) => {
   const url = new URL(req.url, 'http://x');
-  if (url.pathname === '/saglik') { res.writeHead(200, { 'Content-Type': 'text/plain' }); return res.end('ok ' + rooms.size + ' oda'); }
+  if (url.pathname === '/saglik') { res.writeHead(200, { 'Content-Type': 'text/plain' }); return res.end('ok ' + rooms.size + ' oda, surum 12182356'); }
   if (req.method === 'POST' && url.pathname === '/api') return handleApi(req, res);
   if (req.method === 'GET' && url.pathname === '/events') return handleEvents(req, res, url);
   if (req.method === 'GET' && url.pathname === '/manifest.webmanifest') { res.writeHead(200, { 'Content-Type': 'application/manifest+json; charset=utf-8' }); return res.end(JSON.stringify(MANIFEST)); }
