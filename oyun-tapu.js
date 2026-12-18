@@ -92,10 +92,10 @@ const E = {
       need(m.acik, 'Satın al ya da açık artırmaya çıkar.'); const v = range(G.n).filter((j) => !G.p[j].out); G.acik = { i: p.pos, fiyat: k.f / 2 - 10, by: -1 /* açılış: yarı fiyat, yoksa ucuza kapatma taktiği oyunu bozar */, var: v, t: s }; G.ph = 'acik'; do G.acik.t = (G.acik.t + 1) % G.n; while (!v.includes(G.acik.t)); E.log(G, s, `${k.ad} açık artırmada`); return;
     }
     if (G.ph === 'zar') {
-      if (p.hapis && (m.kefalet || m.cikis)) { if (m.cikis) { need(p.kart, 'Çıkış kartın yok.'); p.kart--; } else { need(p.para >= KEFALET, 'Paran yetmiyor.'); p.para -= KEFALET; } p.hapis = 0; E.log(G, s, 'nezaretten çıktı'); return; }
+      if (p.hapis && (m.kefalet || m.cikis)) { if (m.cikis) { need(p.kart, 'Çıkış kartın yok.'); p.kart--; } else { need(p.para >= KEFALET, 'Paran yetmiyor.'); p.para -= KEFALET; } p.hapis = 0; E.log(G, s, m.cikis ? 'çıkış kartıyla nezaretten çıktı' : `${KEFALET} kefalet ödeyip nezaretten çıktı`); return; }
       need(m.zar, 'Önce zar at.'); const a = 1 + rnd(6), b = 1 + rnd(6), z = a + b; G.zar = [a, b]; G.last = { tip: 'zar', by: s, zar: [a, b], from: p.pos, yol: [], n: G.no }; G.anim = 1500; let dbl = a === b;
-      if (p.hapis) { if (!dbl) { if (p.hapis < 3) { p.hapis++; G.ph = 'bitir'; E.log(G, s, 'çift atamadı'); return; } p.hapis = 0; E.log(G, s, 'süresi doldu, kefalet ödedi'); if (p.para < KEFALET) { p.para = 0; } else p.para -= KEFALET; } else { p.hapis = 0; E.log(G, s, 'çift atıp çıktı'); } dbl = false; G.cift = 0; } else if (dbl && ++G.cift === 3) { E.log(G, s, 'üst üste üç çift attı'); return E.hapse(G, s); }
-      G.son = dbl; E.log(G, s, `${a} + ${b} attı`); E.ilerle(G, s, (p.pos + z) % 40); E.var(G, s, z); G.anim += z * 170 + (G.last.yol.length > 1 ? 1500 : 0) + (G.last.kart ? 1500 : 0); if (p.hapis) G.son = false; return;
+      if (p.hapis) { G.last.cikti = true; if (!dbl) { if (p.hapis < 3) { p.hapis++; G.ph = 'bitir'; E.log(G, s, `${a} + ${b}: çift atamadı, nezarette kaldı`); return; } p.hapis = 0; E.log(G, s, `${a} + ${b}: 3. denemede de çift yok, ${KEFALET} ödeyip çıktı`); if (p.para < KEFALET) { p.para = 0; } else p.para -= KEFALET; } else { p.hapis = 0; E.log(G, s, `${a} + ${b}: çift attı, nezaretten çıktı`); } dbl = false; G.cift = 0; } else if (dbl && ++G.cift === 3) { E.log(G, s, 'üst üste üç çift attı'); return E.hapse(G, s); }
+      G.son = dbl; if (!G.last.cikti) E.log(G, s, `${a} + ${b} attı`); E.ilerle(G, s, (p.pos + z) % 40); E.var(G, s, z); G.anim += z * 170 + (G.last.yol.length > 1 ? 1500 : 0) + (G.last.kart ? 1500 : 0); if (p.hapis) G.son = false; return;
     }
     need(m.bitir, 'Turunu bitir.'); if (G.son && !p.hapis) { G.son = false; G.ph = 'zar'; return; } G.son = false; E.sira(G);
   },
